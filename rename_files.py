@@ -336,10 +336,13 @@ def create_gui():
         if convert_heic_var.get():
             text += f"\n{heic} HEIC photos will be converted to JPG."
         count_label.config(text=text)
+        count_label.pack(before=format_label, pady=5)
         rename_button.config(state='normal' if files else 'disabled')
 
     def toggle_tag():
         tag_entry.config(state='normal' if tag_enabled.get() else 'disabled')
+        prefix = '<tag>_' if tag_enabled.get() else ''
+        format_label.config(text=f'Renamed file format: {prefix}<year>_<month>_<day>_<hour>_<id>')
         if tag_enabled.get():
             tag_entry.focus_set()
 
@@ -417,27 +420,45 @@ def create_gui():
     folder_label = Label(main_frame, text="No Folder Selected", wraplength=400)
     folder_label.pack(pady=10)
 
-    pick_folder_button = Button(main_frame, text="Pick Folder", command=pick_folder)
+    controls_area = Frame(main_frame)
+    controls_area.pack(fill='x', padx=12, pady=5)
+    controls_frame = Frame(controls_area)
+    controls_frame.pack()
+    button_frame = Frame(controls_frame)
+    button_frame.grid(row=0, column=0, padx=10, sticky='n')
+    options_frame = Frame(controls_frame)
+    options_frame.grid(row=0, column=1, padx=10, sticky='n')
+
+    pick_folder_button = Button(button_frame, text="Pick Folder", command=pick_folder)
     pick_folder_button.pack(pady=5)
 
-    count_label = Label(main_frame, text='Select a folder to count its photos and files.')
-    count_label.pack(pady=5)
+    count_label = Label(main_frame, text='')
 
-    convert_checkbox = Checkbutton(main_frame, text='Convert .heic photos to .jpg (save originals in original_heics)',
+    convert_checkbox = Checkbutton(options_frame, text='Convert .heic to .jpg',
                                    variable=convert_heic_var, command=refresh_count)
-    convert_checkbox.pack(pady=5)
+    convert_checkbox.pack(anchor='w', pady=5)
 
-    tag_frame = Frame(main_frame)
-    tag_frame.pack(pady=5)
+    tag_frame = Frame(options_frame)
+    tag_frame.pack(anchor='w', pady=5)
     tag_checkbox = Checkbutton(tag_frame, text='Add filename tag', variable=tag_enabled, command=toggle_tag)
     tag_checkbox.pack(side=LEFT)
     tag_entry = Entry(tag_frame, textvariable=tag_text, state='disabled', width=30)
     tag_entry.pack(side=LEFT, padx=5)
-    Label(main_frame, text='With tag: <tag>_<year>_<month>_<day>_<hour>_<id>').pack()
+    format_label = Label(main_frame, text='Renamed file format: <year>_<month>_<day>_<hour>_<id>')
+    format_label.pack(pady=5)
 
-    rename_button = Button(main_frame, text="Start Renaming", state="disabled", command=start_renaming)
+    rename_button = Button(button_frame, text="Start Renaming", state="disabled", command=start_renaming)
     rename_button.pack(pady=5)
     controls = (pick_folder_button, rename_button, convert_checkbox, tag_checkbox, tag_entry)
+
+    def arrange_controls(event):
+        required_width = button_frame.winfo_reqwidth() + options_frame.winfo_reqwidth() + 40
+        wide = event.width >= required_width
+        options_frame.grid_configure(row=0 if wide else 1, column=1 if wide else 0)
+        format_label.config(wraplength=max(1, event.width))
+        count_label.config(wraplength=max(1, event.width))
+
+    controls_area.bind('<Configure>', arrange_controls)
 
     log_frame = Frame(main_frame)
     log_frame.pack(fill=BOTH, expand=True, pady=10)
