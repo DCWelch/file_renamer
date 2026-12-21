@@ -21,13 +21,29 @@ def main():
     project = Path(__file__).resolve().parent
     environment = project / '.venv-build'
     python = environment / 'Scripts' / 'python.exe'
+    build_env = os.environ.copy()
 
     def run(*command):
-        subprocess.run([str(part) for part in command], cwd=project, check=True)
+        subprocess.run([str(part) for part in command], cwd=project, env=build_env, check=True)
 
     if not python.exists():
         print('Creating an isolated build environment...', flush=True)
         run(sys.executable, '-m', 'venv', environment)
+
+    # A double-click launch does not activate Conda. Discover the installation
+    # used by the build venv, which may differ from the Python running this script.
+    result = subprocess.run([
+        str(python), '-c',
+        'import json, sys; print(json.dumps([sys.prefix, sys.base_prefix]))',
+    ], cwd=project, env=build_env, check=True, capture_output=True, text=True)
+    search_directories = []
+    for prefix in json.loads(result.stdout):
+        for relative in ('Library/bin', 'DLLs', ''):
+            directory = Path(prefix) / relative
+            if directory.is_dir() and str(directory) not in search_directories:
+                search_directories.append(str(directory))
+    # Scope this to build subprocesses; do not change the user's system PATH.
+    build_env['PATH'] = os.pathsep.join(search_directories + [build_env.get('PATH', '')])
 
     print('Installing build dependencies...', flush=True)
     run(python, '-m', 'pip', 'install', '-r', project / 'requirements.txt', 'pyinstaller')
@@ -40,10 +56,12 @@ def main():
         str(python), '-c',
         'import json; from PyInstaller.utils.hooks.tcl_tk import tcltk_info; '
         'print(json.dumps([tcltk_info.tcl_shared_library, tcltk_info.tk_shared_library]))',
-    ], cwd=project, check=True, capture_output=True, text=True)
+    ], cwd=project, env=build_env, check=True, capture_output=True, text=True)
     tk_libraries = json.loads(result.stdout)
     if len(tk_libraries) != 2 or any(not path or not Path(path).is_file() for path in tk_libraries):
-        raise RuntimeError('Could not locate the Tcl/Tk DLLs. Install Python with Tcl/Tk support.')
+        raise RuntimeError('Could not locate the Tcl/Tk DLLs in the build Python installation. '
+                           f'Searched: {os.pathsep.join(search_directories)}. '
+                           'Check that this Python installation includes Tcl/Tk support.')
     tk_arguments = []
     for path in tk_libraries:
         tk_arguments.extend(['--add-binary', f'{path}{os.pathsep}.'])
