@@ -5,7 +5,7 @@ This File Renamer is a Windows tool designed to rename a collection of vacation 
    <tag>_<year>_<month>_<day>_<hour>_<id>
    ```
 
-Note that the <tag> is an optional user input.
+Note that the <tag> is an optional user input, and <minute> and <second> are also optional.
 
 Examples:
    ```bash
@@ -45,54 +45,43 @@ Many similar tasks may find themselves better solved with one of these tools:
 ## Download the latest version of the tool
 Visit [dcwelch.github.io/file_renamer](https://dcwelch.github.io/file_renamer) or the repo's [Releases](https://github.com/DCWelch/file_renamer/releases) tab to download the executable and necessary supporting files, which are packaged together in a zip file called `rename_files_executable.zip`.
 
-## Build the project from source
-### Prerequisites
-- Python 3.12 or later
-- The following Python dependencies (included in `requirements.txt`):
-  ```plaintext
-  pillow
-  pillow-heif
-  pytz
-  piexif
-  ```
-- FFmpeg for `ffprobe` support (ensure it’s in your system PATH)
-- pyinstaller (only if a new executable is desired)
+## Build locally on Windows
 
-### Steps
-1. Clone the repository:
-   ```bash
+1. Install **Python 3.12 or later** with Tcl/Tk support (included in the standard Windows installer). Enable the Python launcher or add Python to PATH. Python and an internet connection are needed for building; Python is not needed to run the finished app.
+2. Clone this repository, or download and extract its source ZIP:
+   ```powershell
    git clone https://github.com/DCWelch/file_renamer.git
    cd file_renamer
    ```
-2. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-3. Run the script:
-   ```bash
-   python rename_files.py
-   ```
+3. Double-click **`build.bat`** in the repository folder. It creates an isolated `.venv-build` environment, installs the dependencies and PyInstaller, and builds the app. The window stays open so you can see success or error messages. No environment activation or administrator privileges are required.
+4. Open **`dist\rename_files\rename_files.exe`** to launch the app. From then on, just double-click that executable, or create a desktop shortcut to it.
 
-### Build an Executable
-To create a standalone executable:
-1. Install `pyinstaller`:
-   ```bash
-   pip install pyinstaller
-   ```
-2. Use the following commands to generate the executable:
-   ```bash
-   $piexif_path = python -c "import piexif; import os; print(os.path.dirname(piexif.__file__))"
-   pyinstaller --clean --noconfirm --noconsole --icon=file_renamer_icon.ico --add-data "file_renamer_icon.ico;." --add-data "$piexif_path;piexif" --hidden-import=pillow_heif --hidden-import=pytz.zoneinfo --hidden-import=piexif --collect-all pillow_heif --collect-all piexif --exclude-module numpy --exclude-module mkl --exclude-module tcl --exclude-module tbb --exclude-module pywin32 --exclude-module psutil --log-level=DEBUG rename_files.py
-   ```
-3. The executable will be located in the `dist/` folder
+Keep the entire `dist\rename_files` folder together, including `_internal`. To move or share the app, copy or ZIP that entire folder, not just the `.exe`. The app uses PyInstaller's [one-folder bundle](https://pyinstaller.org/en/stable/usage.html).
+
+To rebuild after changing or updating the source, close the running app and double-click `build.bat` again. This reuses the build environment and replaces the previous build in `dist\rename_files`.
+
+For a terminal or CI build, run:
+```powershell
+python build.py
+```
+The script works from any working directory when invoked by its full path. GitHub Actions uses this same script to build its downloadable artifact.
+
+**Video timestamps:** FFmpeg's `ffprobe` is not bundled. Install it and add it to PATH if you want capture dates read from video metadata. Without it, videos use their file modification timestamps and receive the `ZZZ_` fallback marker. Photo processing does not require FFmpeg.
+
+### Run directly from source
+If you prefer to run the Python script without building:
+```powershell
+python -m pip install -r requirements.txt
+python rename_files.py
+```
 
 ## Usage
 1. Launch the application (via rename_files.exe)
 2. Use the `Pick Folder` button to select a target directory
    - After selection, the button changes to `Change Folder`.
    - The app displays photo, video, and other file counts. Only files directly in this folder are counted; subfolders and `.txt` files are excluded.
-3. Optionally select `Convert .heic photos to .jpg` and/or `Add filename tag` options.
-4. Click `Start Renaming` to process the selected directory. Both options are off by default. Existing destination files are never overwritten; failures are reported in the log.
+3. Optionally select `Convert .heic to .jpg`, `Add filename tag`, and/or `Include minutes and seconds`. Including minutes and seconds adds two zero-padded fields after the hour: `<year>_<month>_<day>_<hour>_<minute>_<second>_<id>`. With a tag enabled, `<tag>_` is prepended. The `Renamed file format:` preview updates to reflect these options.
+4. Click `Start Renaming` to process the selected directory. All options are off by default. Existing destination files are never overwritten; failures are reported in the log.
 
 ## Directory Structure
 ```plaintext

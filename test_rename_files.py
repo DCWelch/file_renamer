@@ -90,7 +90,7 @@ class RenameTests(unittest.TestCase):
                 app.validate_tag(tag)
 
     def run_rename(self, **options):
-        date = app.eastern.localize(datetime.datetime(2024, 6, 20, 17))
+        date = app.eastern.localize(datetime.datetime(2024, 6, 20, 17, 4, 9))
         with patch.object(app, 'write_log'), patch.object(app, 'update_progress_bar'), \
                 patch.object(app, 'get_date_taken', return_value=(date, True)), \
                 patch.object(app, '__file__', str(self.folder / 'app.py')):
@@ -108,6 +108,17 @@ class RenameTests(unittest.TestCase):
         self.make_heic()
         self.run_rename()
         self.assertTrue((self.folder / 'ZZZ_2024_06_20_17_1.HEIC').exists())
+
+    def test_minutes_seconds_with_tag_and_conversion(self):
+        self.make_heic()
+        self.run_rename(convert_heic=True, tag='Vacation', include_minutes_seconds=True)
+        self.assertTrue((self.folder / 'Vacation_ZZZ_2024_06_20_17_04_09_1.jpg').exists())
+        self.assertTrue((self.folder / 'original_heics' / 'photo.HEIC').exists())
+
+    def test_minutes_seconds_without_tag(self):
+        self.make_heic()
+        self.run_rename(include_minutes_seconds=True)
+        self.assertTrue((self.folder / 'ZZZ_2024_06_20_17_04_09_1.HEIC').exists())
 
 
 if __name__ == '__main__':

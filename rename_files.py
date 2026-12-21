@@ -204,7 +204,7 @@ def get_date_taken(file_path):
 
     return date_taken, is_fallback
 
-def rename_files_by_date(folder_path, convert_heic=False, tag=None):
+def rename_files_by_date(folder_path, convert_heic=False, tag=None, include_minutes_seconds=False):
     global main_log_file, secondary_log_file
 
     if tag is not None:
@@ -276,6 +276,7 @@ def rename_files_by_date(folder_path, convert_heic=False, tag=None):
         date_taken_month = str(date.month).zfill(2)
         date_taken_day = str(date.day).zfill(2)
         date_taken_hour = str(date.hour).zfill(2)
+        extra_time = date.strftime('_%M_%S') if include_minutes_seconds else ''
         date_taken_id = str(idx).zfill(padding_size)
         prefix = "ZZZ_" if is_fallback else ""
         if tag is not None:
@@ -284,7 +285,7 @@ def rename_files_by_date(folder_path, convert_heic=False, tag=None):
         should_convert = convert_heic and extension.lower() == '.heic'
         if should_convert:
             extension = '.jpg'
-        new_name = f"{prefix}{date_taken_year}_{date_taken_month}_{date_taken_day}_{date_taken_hour}_{date_taken_id}{extension}"
+        new_name = f"{prefix}{date_taken_year}_{date_taken_month}_{date_taken_day}_{date_taken_hour}{extra_time}_{date_taken_id}{extension}"
         new_path = os.path.normpath(os.path.join(folder_path, new_name))
         try:
             if should_convert:
@@ -339,10 +340,14 @@ def create_gui():
         count_label.pack(before=format_label, pady=5)
         rename_button.config(state='normal' if files else 'disabled')
 
+    def update_format_preview():
+        prefix = '<tag>_' if tag_enabled.get() else ''
+        extra_time = '_<minute>_<second>' if minutes_seconds_var.get() else ''
+        format_label.config(text=f'Renamed file format: {prefix}<year>_<month>_<day>_<hour>{extra_time}_<id>')
+
     def toggle_tag():
         tag_entry.config(state='normal' if tag_enabled.get() else 'disabled')
-        prefix = '<tag>_' if tag_enabled.get() else ''
-        format_label.config(text=f'Renamed file format: {prefix}<year>_<month>_<day>_<hour>_<id>')
+        update_format_preview()
         if tag_enabled.get():
             tag_entry.focus_set()
 
@@ -372,7 +377,8 @@ def create_gui():
             control.config(state='disabled')
         try:
             log_widget.delete(1.0, END)
-            rename_files_by_date(selected_folder, convert_heic_var.get(), tag)
+            rename_files_by_date(selected_folder, convert_heic_var.get(), tag,
+                                 include_minutes_seconds=minutes_seconds_var.get())
         except Exception as error:
             messagebox.showerror('Renaming failed', str(error))
         finally:
@@ -388,6 +394,7 @@ def create_gui():
     root = Tk()
     root.title("File Renaming Tool")
     convert_heic_var = BooleanVar(value=False)
+    minutes_seconds_var = BooleanVar(value=False)
     tag_enabled = BooleanVar(value=False)
     tag_text = StringVar()
 
@@ -444,12 +451,16 @@ def create_gui():
     tag_checkbox.pack(side=LEFT)
     tag_entry = Entry(tag_frame, textvariable=tag_text, state='disabled', width=30)
     tag_entry.pack(side=LEFT, padx=5)
+    minutes_seconds_checkbox = Checkbutton(options_frame, text='Include minutes and seconds',
+                                           variable=minutes_seconds_var, command=update_format_preview)
+    minutes_seconds_checkbox.pack(anchor='w', pady=5)
     format_label = Label(main_frame, text='Renamed file format: <year>_<month>_<day>_<hour>_<id>')
     format_label.pack(pady=5)
 
     rename_button = Button(button_frame, text="Start Renaming", state="disabled", command=start_renaming)
     rename_button.pack(pady=5)
-    controls = (pick_folder_button, rename_button, convert_checkbox, tag_checkbox, tag_entry)
+    controls = (pick_folder_button, rename_button, convert_checkbox, tag_checkbox, tag_entry,
+                minutes_seconds_checkbox)
 
     def arrange_controls(event):
         options_width = options_frame.winfo_reqwidth() + 20

@@ -21,15 +21,8 @@ jobs:
       with:
         python-version: 3.12
 
-    - name: Install dependencies
-      run: |
-        pip install -r requirements.txt
-        pip install pyinstaller
-
     - name: Build executable
-      run: |
-        $piexif_path = python -c "import piexif; import os; print(os.path.dirname(piexif.__file__))"
-        pyinstaller --clean --noconfirm --noconsole --icon=file_renamer_icon.ico --add-data "file_renamer_icon.ico;." --add-data "$piexif_path;piexif" --hidden-import=pillow_heif --hidden-import=pytz.zoneinfo --hidden-import=piexif --collect-all pillow_heif --collect-all piexif --exclude-module numpy --exclude-module mkl --exclude-module tcl --exclude-module tbb --exclude-module pywin32 --exclude-module psutil --log-level=DEBUG rename_files.py
+      run: python build.py
       shell: pwsh
 
     - name: Upload artifact
