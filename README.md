@@ -82,8 +82,18 @@ python src/rename_files.py
 2. Use the `Pick Folder` button to select a target directory
    - After selection, the button changes to `Change Folder`.
    - The app displays photo, video, and other file counts. Only files directly in this folder are counted; subfolders and `.txt` files are excluded.
-3. Optionally select `Convert .heic to .jpg`, `Add filename tag`, and/or `Include minutes and seconds`. Including minutes and seconds adds two zero-padded fields after the hour: `<year>_<month>_<day>_<hour>_<minute>_<second>_<id>`. With a tag enabled, `<tag>_` is prepended. The `Renamed file format:` preview updates to reflect these options.
+3. Optionally select `Convert .heic to .jpg`, `Keep only still image from iPhone Live Photos`, `Add filename tag`, and/or `Include minutes and seconds`. Including minutes and seconds adds two zero-padded fields after the hour: `<year>_<month>_<day>_<hour>_<minute>_<second>_<id>`. With a tag enabled, `<tag>_` is prepended. The `Renamed file format:` preview updates to reflect these options.
 4. Click `Start Renaming` to process the selected directory. All options are off by default. Existing destination files are never overwritten; failures are reported in the log.
+
+### Keep only still images from Live Photos
+
+When `Keep only still image from iPhone Live Photos` is checked, the app matches `.heic` and `.mov` files with the same filename before the extension, ignoring letter case (for example, `IMG_1234.HEIC` and `IMG_1234.MOV`). Matching uses filenames, not Live Photo metadata, and only looks in the selected folder. Standalone MOV files remain in the normal renaming workflow; JPG/MOV pairs are not matched by this setting.
+
+Matched MOV files move into `original_live_photo_movs` with their original filenames before the HEICs are renamed. Existing archived files are preserved by adding a numeric suffix when needed. These MOVs are excluded from renaming, ID numbering, and the displayed count of files to rename; the preview separately shows how many will be archived. If archiving fails, both files in that pair are left unchanged and the error is logged.
+
+This works with `Convert .heic to .jpg`: the JPG stays in the main folder, the HEIC is preserved in `original_heics`, and the MOV is preserved in `original_live_photo_movs`. If JPEG conversion fails, the HEIC stays in place and its MOV remains safely archived. No original MOV is deleted.
+
+All four settings are off by default. In wide windows, conversion and Live Photo settings sit to the left of the centered buttons, with tag and time settings to the right. In narrow windows, the options stack below the buttons.
 
 ## Directory Structure
 ```plaintext

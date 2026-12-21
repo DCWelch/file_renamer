@@ -122,6 +122,69 @@ class RenameTests(unittest.TestCase):
         self.run_rename(include_minutes_seconds=True)
         self.assertTrue((self.folder / 'ZZZ_2024_06_20_17_04_09_1.HEIC').exists())
 
+    def test_live_pair_matching_requires_same_heic_stem(self):
+        files = ['IMG_1.HeIc', 'img_1.mOv', 'IMG_10.MOV', 'other.jpg', 'other.mov']
+        self.assertEqual(app.find_live_photo_pairs(files), {'img_1.mOv': 'IMG_1.HeIc'})
+
+    def test_live_pair_option_off_keeps_both_in_rename_workflow(self):
+        self.make_heic()
+        (self.folder / 'photo.MOV').write_bytes(b'live motion')
+        self.run_rename()
+        self.assertEqual(len(app.find_files(self.folder)), 2)
+        self.assertTrue((self.folder / 'ZZZ_2024_06_20_17_2.MOV').exists())
+        self.assertFalse((self.folder / 'original_live_photo_movs').exists())
+
+    def test_live_pair_archives_motion_but_keeps_unmatched_video(self):
+        self.make_heic()
+        (self.folder / 'PHOTO.mov').write_bytes(b'live motion')
+        (self.folder / 'video.MOV').write_bytes(b'real video')
+        self.run_rename(keep_live_photo_stills=True)
+        self.assertEqual((self.folder / 'original_live_photo_movs' / 'PHOTO.mov').read_bytes(), b'live motion')
+        self.assertTrue((self.folder / 'ZZZ_2024_06_20_17_1.HEIC').exists())
+        self.assertEqual((self.folder / 'ZZZ_2024_06_20_17_2.MOV').read_bytes(), b'real video')
+        self.assertEqual(len(app.find_files(self.folder)), 2)
+
+    def test_live_pair_with_all_options(self):
+        source = self.make_heic()
+        original = source.read_bytes()
+        (self.folder / 'photo.MOV').write_bytes(b'live motion')
+        self.run_rename(keep_live_photo_stills=True, convert_heic=True,
+                        tag='Trip', include_minutes_seconds=True)
+        self.assertTrue((self.folder / 'Trip_ZZZ_2024_06_20_17_04_09_1.jpg').exists())
+        self.assertEqual((self.folder / 'original_heics' / 'photo.HEIC').read_bytes(), original)
+        self.assertEqual((self.folder / 'original_live_photo_movs' / 'photo.MOV').read_bytes(), b'live motion')
+        self.assertEqual(len(app.find_files(self.folder)), 1)
+
+    def test_live_mov_archive_collision_preserves_existing_file(self):
+        self.make_heic()
+        (self.folder / 'photo.MOV').write_bytes(b'new motion')
+        archive = self.folder / 'original_live_photo_movs'
+        archive.mkdir()
+        (archive / 'photo.MOV').write_bytes(b'old motion')
+        self.run_rename(keep_live_photo_stills=True)
+        self.assertEqual((archive / 'photo.MOV').read_bytes(), b'old motion')
+        self.assertEqual((archive / 'photo_2.MOV').read_bytes(), b'new motion')
+
+    def test_live_mov_archive_failure_leaves_pair_unchanged(self):
+        source = self.make_heic()
+        original = source.read_bytes()
+        (self.folder / 'photo.MOV').write_bytes(b'live motion')
+        with patch.object(app, 'archive_original', side_effect=PermissionError('Move denied')):
+            self.run_rename(keep_live_photo_stills=True, convert_heic=True)
+        self.assertEqual(source.read_bytes(), original)
+        self.assertEqual((self.folder / 'photo.MOV').read_bytes(), b'live motion')
+        self.assertEqual(len(app.find_files(self.folder)), 2)
+
+    def test_live_pair_conversion_failure_preserves_both_originals(self):
+        source = self.make_heic()
+        original = source.read_bytes()
+        (self.folder / 'photo.MOV').write_bytes(b'live motion')
+        with patch.object(Image.Image, 'save', side_effect=OSError('Disk full')):
+            self.run_rename(keep_live_photo_stills=True, convert_heic=True)
+        self.assertEqual(source.read_bytes(), original)
+        self.assertEqual((self.folder / 'original_live_photo_movs' / 'photo.MOV').read_bytes(), b'live motion')
+        self.assertEqual(len(list(self.folder.glob('*.jpg'))), 0)
+
 
 if __name__ == '__main__':
     unittest.main()

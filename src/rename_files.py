@@ -44,6 +44,34 @@ def validate_tag(tag):
     return tag
 
 
+def find_live_photo_pairs(files):
+    """Match MOVs to HEICs by exact filename stem, ignoring letter case."""
+    heics = {
+        os.path.splitext(os.path.basename(path))[0].casefold(): path
+        for path in files if os.path.splitext(path)[1].lower() == '.heic'
+    }
+    return {
+        path: heics[os.path.splitext(os.path.basename(path))[0].casefold()]
+        for path in files
+        if os.path.splitext(path)[1].lower() == '.mov'
+        and os.path.splitext(os.path.basename(path))[0].casefold() in heics
+    }
+
+
+def archive_original(source, subfolder):
+    originals_folder = os.path.join(os.path.dirname(source), subfolder)
+    os.makedirs(originals_folder, exist_ok=True)
+    original_name = os.path.basename(source)
+    archived_path = os.path.join(originals_folder, original_name)
+    stem, extension = os.path.splitext(original_name)
+    counter = 2
+    while os.path.exists(archived_path):
+        archived_path = os.path.join(originals_folder, f'{stem}_{counter}{extension}')
+        counter += 1
+    os.rename(source, archived_path)
+    return archived_path
+
+
 def convert_heic_to_jpeg(source, destination):
     """Save a JPEG, then archive the original HEIC without replacing older originals."""
     created = False
@@ -59,16 +87,7 @@ def convert_heic_to_jpeg(source, destination):
                     rgb.save(output, format='JPEG', **options)
         stat = os.stat(source)
         os.utime(destination, (stat.st_atime, stat.st_mtime))
-        originals_folder = os.path.join(os.path.dirname(source), 'original_heics')
-        os.makedirs(originals_folder, exist_ok=True)
-        original_name = os.path.basename(source)
-        archived_path = os.path.join(originals_folder, original_name)
-        stem, extension = os.path.splitext(original_name)
-        counter = 2
-        while os.path.exists(archived_path):
-            archived_path = os.path.join(originals_folder, f'{stem}_{counter}{extension}')
-            counter += 1
-        os.rename(source, archived_path)
+        archived_path = archive_original(source, 'original_heics')
     except Exception:
         if created:
             os.remove(destination)
@@ -204,7 +223,8 @@ def get_date_taken(file_path):
 
     return date_taken, is_fallback
 
-def rename_files_by_date(folder_path, convert_heic=False, tag=None, include_minutes_seconds=False):
+def rename_files_by_date(folder_path, convert_heic=False, tag=None, include_minutes_seconds=False,
+                         keep_live_photo_stills=False):
     global main_log_file, secondary_log_file
 
     if tag is not None:
@@ -232,6 +252,22 @@ def rename_files_by_date(folder_path, convert_heic=False, tag=None, include_minu
     write_log("Step 2:  Finding files in folder...")
     update_progress_bar(2)
     files = find_files(folder_path)
+    archived_mov_count = 0
+    skipped_pair_count = 0
+    if keep_live_photo_stills:
+        pairs = find_live_photo_pairs(files)
+        excluded = set(pairs)
+        for mov_path, heic_path in pairs.items():
+            try:
+                archived_path = archive_original(mov_path, 'original_live_photo_movs')
+                archived_mov_count += 1
+                write_log(f'Live Photo MOV preserved:  {mov_path}  -->  {archived_path}')
+            except OSError as error:
+                # Keep both original names intact so the pair can be retried.
+                excluded.add(heic_path)
+                skipped_pair_count += 1
+                write_log(f'[ERROR] Could not archive {mov_path}; skipped both files in this pair: {error}')
+        files = [path for path in files if path not in excluded]
     total_files = len(files)
     write_log(f"Found {total_files} files in folder:  {folder_path} (excluding .txt files)")
 
@@ -312,6 +348,7 @@ def rename_files_by_date(folder_path, convert_heic=False, tag=None, include_minu
     update_progress_bar(6)
     write_log(f"Total files processed:  {total_files}")
     write_log(f"Successful: {success_count}; Failed: {total_files - success_count}; Converted to JPEG: {converted_count}")
+    write_log(f'Live Photo MOVs archived: {archived_mov_count}; Pairs skipped due to archive errors: {skipped_pair_count}')
     write_log(f"...Of which, the number of files using a fallback timestamp:  {fallback_counter}")
     write_log("File Renaming Complete.")
     update_progress_bar(7)
@@ -336,7 +373,10 @@ def create_gui():
             if extension == '.heic':
                 heic += 1
         other = len(files) - photos - videos
-        text = f"Found {photos} photos, {videos} videos, {other} other files — {len(files)} files to rename."
+        pair_count = len(find_live_photo_pairs(files)) if live_photo_stills_var.get() else 0
+        text = f"Found {photos} photos, {videos} videos, {other} other files — {len(files) - pair_count} files to rename."
+        if live_photo_stills_var.get():
+            text += f'\n{pair_count} paired Live Photo MOVs will be moved to original_live_photo_movs.'
         if convert_heic_var.get():
             text += f"\n{heic} HEIC photos will be converted to JPG."
         count_label.config(text=text)
@@ -381,7 +421,8 @@ def create_gui():
         try:
             log_widget.delete(1.0, END)
             rename_files_by_date(selected_folder, convert_heic_var.get(), tag,
-                                 include_minutes_seconds=minutes_seconds_var.get())
+                                 include_minutes_seconds=minutes_seconds_var.get(),
+                                 keep_live_photo_stills=live_photo_stills_var.get())
         except Exception as error:
             messagebox.showerror('Renaming failed', str(error))
         finally:
@@ -398,6 +439,7 @@ def create_gui():
     root.title("File Renaming Tool")
     convert_heic_var = BooleanVar(value=False)
     minutes_seconds_var = BooleanVar(value=False)
+    live_photo_stills_var = BooleanVar(value=False)
     tag_enabled = BooleanVar(value=False)
     tag_text = StringVar()
 
@@ -436,6 +478,8 @@ def create_gui():
     controls_frame.pack()
     button_frame = Frame(controls_frame)
     button_frame.grid(row=0, column=1, padx=10, sticky='n')
+    left_options_frame = Frame(controls_frame)
+    left_options_frame.grid(row=0, column=0, padx=10, sticky='n')
     options_frame = Frame(controls_frame)
     options_frame.grid(row=0, column=2, padx=10, sticky='n')
 
@@ -444,9 +488,14 @@ def create_gui():
 
     count_label = Label(main_frame, text='')
 
-    convert_checkbox = Checkbutton(options_frame, text='Convert .heic to .jpg',
+    convert_checkbox = Checkbutton(left_options_frame, text='Convert .heic to .jpg',
                                    variable=convert_heic_var, command=refresh_count)
     convert_checkbox.pack(anchor='w', pady=5)
+    live_photo_checkbox = Checkbutton(left_options_frame,
+                                     text='Keep only still image from iPhone Live Photos',
+                                     variable=live_photo_stills_var, command=refresh_count,
+                                     wraplength=280, justify='left')
+    live_photo_checkbox.pack(anchor='w', pady=5)
 
     tag_frame = Frame(options_frame)
     tag_frame.pack(anchor='w', pady=5)
@@ -463,15 +512,17 @@ def create_gui():
     rename_button = Button(button_frame, text="Start Renaming", state="disabled", command=start_renaming)
     rename_button.pack(pady=5)
     controls = (pick_folder_button, rename_button, convert_checkbox, tag_checkbox, tag_entry,
-                minutes_seconds_checkbox)
+                minutes_seconds_checkbox, live_photo_checkbox)
 
     def arrange_controls(event):
-        options_width = options_frame.winfo_reqwidth() + 20
+        options_width = max(left_options_frame.winfo_reqwidth(), options_frame.winfo_reqwidth()) + 20
         required_width = button_frame.winfo_reqwidth() + 20 + 2 * options_width
         wide = event.width >= required_width
         # Balance the options with equal space on the left so the buttons stay centered.
         controls_frame.columnconfigure(0, minsize=options_width if wide else 0)
-        options_frame.grid_configure(row=0 if wide else 1, column=2 if wide else 1)
+        controls_frame.columnconfigure(2, minsize=options_width if wide else 0)
+        left_options_frame.grid_configure(row=0 if wide else 1, column=0 if wide else 1)
+        options_frame.grid_configure(row=0 if wide else 2, column=2 if wide else 1)
         format_label.config(wraplength=max(1, event.width))
         count_label.config(wraplength=max(1, event.width))
 
