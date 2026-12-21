@@ -8,6 +8,7 @@ import subprocess
 from pytz import timezone
 import sys
 from pillow_heif import register_heif_opener
+from duplicates import find_duplicate_photos
 
 eastern = timezone('US/Eastern')
 
@@ -224,7 +225,7 @@ def get_date_taken(file_path):
     return date_taken, is_fallback
 
 def rename_files_by_date(folder_path, convert_heic=False, tag=None, include_minutes_seconds=False,
-                         keep_live_photo_stills=False):
+                         keep_live_photo_stills=False, remove_duplicates=False):
     global main_log_file, secondary_log_file
 
     if tag is not None:
@@ -252,6 +253,7 @@ def rename_files_by_date(folder_path, convert_heic=False, tag=None, include_minu
     write_log("Step 2:  Finding files in folder...")
     update_progress_bar(2)
     files = find_files(folder_path)
+    preferred_stills = set(find_live_photo_pairs(files).values())
     archived_mov_count = 0
     skipped_pair_count = 0
     if keep_live_photo_stills:
@@ -268,6 +270,20 @@ def rename_files_by_date(folder_path, convert_heic=False, tag=None, include_minu
                 skipped_pair_count += 1
                 write_log(f'[ERROR] Could not archive {mov_path}; skipped both files in this pair: {error}')
         files = [path for path in files if path not in excluded]
+    duplicates_archived = 0
+    if remove_duplicates:
+        write_log('Checking for exact duplicate photos (videos are excluded)...')
+        duplicates = find_duplicate_photos(files, write_log, preferred=preferred_stills)
+        archived = set()
+        for duplicate, retained in duplicates:
+            try:
+                archived_path = archive_original(duplicate, 'duplicates')
+                archived.add(duplicate)
+                duplicates_archived += 1
+                write_log(f'Duplicate photo preserved: {duplicate} --> {archived_path}; kept: {retained}')
+            except OSError as error:
+                write_log(f'[ERROR] Could not archive duplicate {duplicate}; keeping it in the rename workflow: {error}')
+        files = [path for path in files if path not in archived]
     total_files = len(files)
     write_log(f"Found {total_files} files in folder:  {folder_path} (excluding .txt files)")
 
@@ -349,6 +365,7 @@ def rename_files_by_date(folder_path, convert_heic=False, tag=None, include_minu
     write_log(f"Total files processed:  {total_files}")
     write_log(f"Successful: {success_count}; Failed: {total_files - success_count}; Converted to JPEG: {converted_count}")
     write_log(f'Live Photo MOVs archived: {archived_mov_count}; Pairs skipped due to archive errors: {skipped_pair_count}')
+    write_log(f'Duplicate photos moved to duplicates: {duplicates_archived}')
     write_log(f"...Of which, the number of files using a fallback timestamp:  {fallback_counter}")
     write_log("File Renaming Complete.")
     update_progress_bar(7)
@@ -379,6 +396,8 @@ def create_gui():
             text += f'\n{pair_count} paired Live Photo MOVs will be moved to original_live_photo_movs.'
         if convert_heic_var.get():
             text += f"\n{heic} HEIC photos will be converted to JPG."
+        if duplicates_var.get():
+            text += '\nCounts are before duplicate removal; exact photo comparison runs when you start.'
         count_label.config(text=text)
         count_label.pack(before=format_label, pady=5)
         rename_button.config(state='normal' if files else 'disabled')
@@ -422,7 +441,8 @@ def create_gui():
             log_widget.delete(1.0, END)
             rename_files_by_date(selected_folder, convert_heic_var.get(), tag,
                                  include_minutes_seconds=minutes_seconds_var.get(),
-                                 keep_live_photo_stills=live_photo_stills_var.get())
+                                 keep_live_photo_stills=live_photo_stills_var.get(),
+                                 remove_duplicates=duplicates_var.get())
         except Exception as error:
             messagebox.showerror('Renaming failed', str(error))
         finally:
@@ -440,6 +460,7 @@ def create_gui():
     convert_heic_var = BooleanVar(value=False)
     minutes_seconds_var = BooleanVar(value=False)
     live_photo_stills_var = BooleanVar(value=False)
+    duplicates_var = BooleanVar(value=False)
     tag_enabled = BooleanVar(value=False)
     tag_text = StringVar()
 
@@ -496,6 +517,9 @@ def create_gui():
                                      variable=live_photo_stills_var, command=refresh_count,
                                      wraplength=280, justify='left')
     live_photo_checkbox.pack(anchor='w', pady=5)
+    duplicates_checkbox = Checkbutton(left_options_frame, text='Remove Duplicates (photos only)',
+                                      variable=duplicates_var, command=refresh_count)
+    duplicates_checkbox.pack(anchor='w', pady=5)
 
     tag_frame = Frame(options_frame)
     tag_frame.pack(anchor='w', pady=5)
@@ -512,7 +536,7 @@ def create_gui():
     rename_button = Button(button_frame, text="Start Renaming", state="disabled", command=start_renaming)
     rename_button.pack(pady=5)
     controls = (pick_folder_button, rename_button, convert_checkbox, tag_checkbox, tag_entry,
-                minutes_seconds_checkbox, live_photo_checkbox)
+                minutes_seconds_checkbox, live_photo_checkbox, duplicates_checkbox)
 
     def arrange_controls(event):
         options_width = max(left_options_frame.winfo_reqwidth(), options_frame.winfo_reqwidth()) + 20

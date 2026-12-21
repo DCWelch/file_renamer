@@ -82,7 +82,7 @@ python src/rename_files.py
 2. Use the `Pick Folder` button to select a target directory
    - After selection, the button changes to `Change Folder`.
    - The app displays photo, video, and other file counts. Only files directly in this folder are counted; subfolders and `.txt` files are excluded.
-3. Optionally select `Convert .heic to .jpg`, `Keep only still image from iPhone Live Photos`, `Add filename tag`, and/or `Include minutes and seconds`. Including minutes and seconds adds two zero-padded fields after the hour: `<year>_<month>_<day>_<hour>_<minute>_<second>_<id>`. With a tag enabled, `<tag>_` is prepended. The `Renamed file format:` preview updates to reflect these options.
+3. Optionally select `Convert .heic to .jpg`, `Keep only still image from iPhone Live Photos`, `Add filename tag`, `Include minutes and seconds`, and/or `Remove Duplicates (photos only)`. Including minutes and seconds adds two zero-padded fields after the hour: `<year>_<month>_<day>_<hour>_<minute>_<second>_<id>`. With a tag enabled, `<tag>_` is prepended. The `Renamed file format:` preview updates to reflect these options.
 4. Click `Start Renaming` to process the selected directory. All options are off by default. Existing destination files are never overwritten; failures are reported in the log.
 
 ### Keep only still images from Live Photos
@@ -93,7 +93,19 @@ Matched MOV files move into `original_live_photo_movs` with their original filen
 
 This works with `Convert .heic to .jpg`: the JPG stays in the main folder, the HEIC is preserved in `original_heics`, and the MOV is preserved in `original_live_photo_movs`. If JPEG conversion fails, the HEIC stays in place and its MOV remains safely archived. No original MOV is deleted.
 
-All four settings are off by default. In wide windows, conversion and Live Photo settings sit to the left of the centered buttons, with tag and time settings to the right. In narrow windows, the options stack below the buttons.
+All settings are off by default. In wide windows, conversion, Live Photo, and duplicate settings sit to the left of the centered buttons, with tag and time settings to the right. In narrow windows, the options stack below the buttons.
+
+### Remove duplicate photos
+
+`Remove Duplicates (photos only)` is optional and off by default. It ignores filenames and descriptive metadata such as capture dates and comments, compares dimensions after orientation first, and only decodes photos in matching dimension/color-profile groups. Fingerprints narrow the search; exact decoded RGBA pixel comparisons confirm matches, including transparency. A one-pixel difference keeps both photos. Videos are never compared or removed by this setting.
+
+Duplicates move into `duplicates` under their original filenames before renaming and HEIC conversion. Archive filename collisions get numeric suffixes; nothing is overwritten. The log identifies the retained and archived copies, reports scan progress, and gives the final duplicate count. Archive failures leave that photo in the normal rename workflow. The initial folder count is before duplicate removal; scanning begins only after clicking Start Renaming.
+
+The retained copy is chosen deterministically by filename, preferring HEICs that had matching Live Photo MOVs. Live Photo MOV archiving runs first when enabled, so its behavior is preserved alongside duplicate removal.
+
+To avoid falsely equating different content, photos with different embedded color profiles are kept separately, and multi-frame images, high-bit-depth images, unsupported color modes, and unreadable photos are skipped by the duplicate check. Orientation is applied; other EXIF fields do not affect matching. Resized or recompressed photos generally remain because their pixels differ. This is exact matching, not visual similarity detection.
+
+Scanning adds decoding time for candidate photos. Photos with unique dimensions/profile combinations skip pixel decoding, and memory use is limited to a few decoded images rather than the whole collection. Leave the option unchecked to skip this scan entirely.
 
 ## Directory Structure
 ```plaintext
@@ -103,7 +115,8 @@ file_renamer/
 |-- README.md
 |-- LICENSE
 |-- src/
-|   `-- rename_files.py       # Application source
+|   |-- rename_files.py       # Application source
+|   `-- duplicates.py         # Exact photo matching
 |-- assets/
 |   `-- file_renamer_icon.ico
 |-- scripts/
@@ -111,7 +124,8 @@ file_renamer/
 |   |-- create_shortcut.ps1
 |   `-- requirements.txt
 |-- tests/
-|   `-- test_rename_files.py
+|   |-- test_rename_files.py
+|   `-- test_duplicates.py
 |-- .github/                 # GitHub Actions workflow
 |-- .venv-build/             # Isolated build environment (generated)
 |-- logs/                    # Runtime logs
