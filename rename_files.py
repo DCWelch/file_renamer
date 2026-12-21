@@ -1,7 +1,7 @@
 import os
 import datetime
-from tkinter import Tk, Label, Button, filedialog, Text, Scrollbar, END, RIGHT, Y, BOTH, LEFT, BOTTOM, Frame
-from PIL import Image
+from tkinter import Tk, Label, Button, filedialog, messagebox, Text, Scrollbar, END, RIGHT, Y, BOTH, LEFT, BOTTOM, Frame, BooleanVar, StringVar, Checkbutton, Entry
+from PIL import Image, ImageOps
 from PIL.ExifTags import TAGS
 import mimetypes
 import subprocess
@@ -25,6 +25,55 @@ progress_steps = [
 LOG_FILE_NAME = "file_rename_log.txt"
 
 register_heif_opener()
+
+def find_files(folder_path):
+    return sorted(
+        os.path.join(folder_path, name)
+        for name in os.listdir(folder_path)
+        if os.path.isfile(os.path.join(folder_path, name))
+        and not name.lower().endswith('.txt')
+    )
+
+
+def validate_tag(tag):
+    tag = tag.strip()
+    if not tag:
+        raise ValueError("Enter a tag or uncheck Add filename tag.")
+    if any(char in '<>:"/\\|?*' or ord(char) < 32 for char in tag):
+        raise ValueError('Tags cannot contain control characters or these characters: < > : " / \\ | ? *')
+    return tag
+
+
+def convert_heic_to_jpeg(source, destination):
+    """Save a JPEG, then archive the original HEIC without replacing older originals."""
+    created = False
+    try:
+        with Image.open(source) as image:
+            oriented = ImageOps.exif_transpose(image)
+            with oriented.convert('RGB') as rgb:
+                options = {'quality': 95, 'exif': oriented.getexif().tobytes()}
+                if oriented.info.get('icc_profile'):
+                    options['icc_profile'] = oriented.info['icc_profile']
+                with open(destination, 'xb') as output:
+                    created = True
+                    rgb.save(output, format='JPEG', **options)
+        stat = os.stat(source)
+        os.utime(destination, (stat.st_atime, stat.st_mtime))
+        originals_folder = os.path.join(os.path.dirname(source), 'original_heics')
+        os.makedirs(originals_folder, exist_ok=True)
+        original_name = os.path.basename(source)
+        archived_path = os.path.join(originals_folder, original_name)
+        stem, extension = os.path.splitext(original_name)
+        counter = 2
+        while os.path.exists(archived_path):
+            archived_path = os.path.join(originals_folder, f'{stem}_{counter}{extension}')
+            counter += 1
+        os.rename(source, archived_path)
+    except Exception:
+        if created:
+            os.remove(destination)
+        raise
+    return archived_path
 
 def write_log(message):
     log_widget.insert(END, message + "\n")
@@ -61,6 +110,7 @@ def get_date_taken(file_path):
     fallback_modification_time = datetime.datetime.fromtimestamp(os.path.getmtime(file_path))
     date_taken = None
     is_fallback = True
+    image = None
 
     try:
         mime_type, _ = mimetypes.guess_type(file_path)
@@ -73,14 +123,14 @@ def get_date_taken(file_path):
                         import piexif
                     except ImportError as e:
                         write_log(f"[ERROR] Failed to import piexif: {e}")
-    
+
                     metadata = image.info.get("exif")
                     xmp_data = image.info.get("xmp")
 
                     if metadata:
                         try:
                             exif_dict = piexif.load(metadata)
-                            
+
                             datetime_original = exif_dict.get("Exif", {}).get(piexif.ExifIFD.DateTimeOriginal)
                             if datetime_original:
                                 datetime_original = datetime_original.decode("utf-8")  # Convert bytes to string
@@ -145,14 +195,20 @@ def get_date_taken(file_path):
 
     except Exception as e:
         write_log(f"Error processing file {file_path}:  {e}")
+    finally:
+        if image is not None:
+            image.close()
 
     if date_taken is None:
         date_taken = eastern.localize(fallback_modification_time)
 
     return date_taken, is_fallback
 
-def rename_files_by_date(folder_path):
+def rename_files_by_date(folder_path, convert_heic=False, tag=None):
     global main_log_file, secondary_log_file
+
+    if tag is not None:
+        tag = validate_tag(tag)
 
     script_directory = os.path.dirname(os.path.abspath(__file__))
     logs_directory = os.path.join(script_directory, "logs")
@@ -171,12 +227,8 @@ def rename_files_by_date(folder_path):
     write_log(f"Timezone being used:  {eastern.zone}")
 
     write_log("Step 2:  Finding files in folder...")
-    excluded_extensions = [".txt"]
-    files = [
-        os.path.normpath(os.path.join(folder_path, f)) 
-        for f in os.listdir(folder_path) 
-        if os.path.isfile(os.path.join(folder_path, f)) and not any(f.lower().endswith(ext) for ext in excluded_extensions)
-    ]
+    update_progress_bar(2)
+    files = find_files(folder_path)
     total_files = len(files)
     write_log(f"Found {total_files} files in folder:  {folder_path} (excluding .txt files)")
 
@@ -215,6 +267,8 @@ def rename_files_by_date(folder_path):
 
     write_log("Step 5:  Renaming files...")
     update_progress_bar(5)
+    success_count = 0
+    converted_count = 0
     for idx, (file_path, date, is_fallback, _, _) in enumerate(file_dates, start=1):
         if date is None:
             continue
@@ -224,18 +278,36 @@ def rename_files_by_date(folder_path):
         date_taken_hour = str(date.hour).zfill(2)
         date_taken_id = str(idx).zfill(padding_size)
         prefix = "ZZZ_" if is_fallback else ""
-        new_name = f"{prefix}{date_taken_year}_{date_taken_month}_{date_taken_day}_{date_taken_hour}_{date_taken_id}{os.path.splitext(file_path)[1]}"
+        if tag is not None:
+            prefix = f"{tag}_{prefix}"
+        extension = os.path.splitext(file_path)[1]
+        should_convert = convert_heic and extension.lower() == '.heic'
+        if should_convert:
+            extension = '.jpg'
+        new_name = f"{prefix}{date_taken_year}_{date_taken_month}_{date_taken_day}_{date_taken_hour}_{date_taken_id}{extension}"
         new_path = os.path.normpath(os.path.join(folder_path, new_name))
         try:
-            os.rename(file_path, new_path)
-            write_log(f"Renamed:  {file_path}  -->  {new_name}")
-        except PermissionError as e:
-            write_log(f"PermissionError:  {e} on file {file_path}")
+            if should_convert:
+                archived_path = convert_heic_to_jpeg(file_path, new_path)
+                converted_count += 1
+                write_log(f"Converted to JPEG:  {file_path}  -->  {new_name}")
+                write_log(f"Original HEIC preserved:  {archived_path}")
+            elif os.path.normcase(file_path) != os.path.normcase(new_path):
+                if os.path.exists(new_path):
+                    raise FileExistsError(f"Destination already exists: {new_path}")
+                os.rename(file_path, new_path)
+                write_log(f"Renamed:  {file_path}  -->  {new_name}")
+            else:
+                write_log(f"Already named correctly:  {file_path}")
+            success_count += 1
+        except Exception as e:
+            write_log(f"[ERROR] Could not process {file_path}: {e}")
 
     write_log("Renaming complete.")
     write_log("Step 6:  Output Statistics...")
     update_progress_bar(6)
     write_log(f"Total files processed:  {total_files}")
+    write_log(f"Successful: {success_count}; Failed: {total_files - success_count}; Converted to JPEG: {converted_count}")
     write_log(f"...Of which, the number of files using a fallback timestamp:  {fallback_counter}")
     write_log("File Renaming Complete.")
     update_progress_bar(7)
@@ -243,26 +315,83 @@ def rename_files_by_date(folder_path):
 def create_gui():
 
     global log_widget, progress_bar, progress_bar_labels
+    selected_folder = None
+
+    def refresh_count():
+        if not selected_folder:
+            return
+        files = find_files(selected_folder)
+        photos = videos = heic = 0
+        for path in files:
+            mime = mimetypes.guess_type(path)[0] or ''
+            extension = os.path.splitext(path)[1].lower()
+            if mime.startswith('image/') or extension in ('.heic', '.heif'):
+                photos += 1
+            elif mime.startswith('video/'):
+                videos += 1
+            if extension == '.heic':
+                heic += 1
+        other = len(files) - photos - videos
+        text = f"Found {photos} photos, {videos} videos, {other} other files — {len(files)} files to rename."
+        if convert_heic_var.get():
+            text += f"\n{heic} HEIC photos will be converted to JPG."
+        count_label.config(text=text)
+        rename_button.config(state='normal' if files else 'disabled')
+
+    def toggle_tag():
+        tag_entry.config(state='normal' if tag_enabled.get() else 'disabled')
+        if tag_enabled.get():
+            tag_entry.focus_set()
 
     def pick_folder():
+        nonlocal selected_folder
         folder = filedialog.askdirectory()
         if folder:
+            try:
+                find_files(folder)
+            except OSError as error:
+                messagebox.showerror('Cannot read folder', str(error))
+                return
+            selected_folder = folder
             folder_label.config(text=f"Selected Folder: {folder}")
-            rename_button.config(state="normal")
+            pick_folder_button.config(text='Change Folder')
+            refresh_count()
 
     def start_renaming():
-        folder = folder_label.cget("text").replace("Selected Folder: ", "")
-        if folder:
+        if not selected_folder:
+            return
+        try:
+            tag = validate_tag(tag_text.get()) if tag_enabled.get() else None
+        except ValueError as error:
+            messagebox.showerror('Invalid tag', str(error))
+            return
+        for control in controls:
+            control.config(state='disabled')
+        try:
             log_widget.delete(1.0, END)
-            rename_files_by_date(folder)
+            rename_files_by_date(selected_folder, convert_heic_var.get(), tag)
+        except Exception as error:
+            messagebox.showerror('Renaming failed', str(error))
+        finally:
+            for control in controls:
+                control.config(state='normal')
+            toggle_tag()
+            try:
+                refresh_count()
+            except OSError as error:
+                count_label.config(text=f'Cannot read folder: {error}')
+                rename_button.config(state='disabled')
 
     root = Tk()
     root.title("File Renaming Tool")
+    convert_heic_var = BooleanVar(value=False)
+    tag_enabled = BooleanVar(value=False)
+    tag_text = StringVar()
 
     if hasattr(sys, '_MEIPASS'):
         icon_path = os.path.join(sys._MEIPASS, "file_renamer_icon.ico")
     else:
-        icon_path = "file_renamer_icon.ico"
+        icon_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "file_renamer_icon.ico")
     root.iconbitmap(icon_path)
 
     screen_width = root.winfo_screenwidth()
@@ -291,8 +420,24 @@ def create_gui():
     pick_folder_button = Button(main_frame, text="Pick Folder", command=pick_folder)
     pick_folder_button.pack(pady=5)
 
+    count_label = Label(main_frame, text='Select a folder to count its photos and files.')
+    count_label.pack(pady=5)
+
+    convert_checkbox = Checkbutton(main_frame, text='Convert .heic photos to .jpg (save originals in original_heics)',
+                                   variable=convert_heic_var, command=refresh_count)
+    convert_checkbox.pack(pady=5)
+
+    tag_frame = Frame(main_frame)
+    tag_frame.pack(pady=5)
+    tag_checkbox = Checkbutton(tag_frame, text='Add filename tag', variable=tag_enabled, command=toggle_tag)
+    tag_checkbox.pack(side=LEFT)
+    tag_entry = Entry(tag_frame, textvariable=tag_text, state='disabled', width=30)
+    tag_entry.pack(side=LEFT, padx=5)
+    Label(main_frame, text='With tag: <tag>_<year>_<month>_<day>_<hour>_<id>').pack()
+
     rename_button = Button(main_frame, text="Start Renaming", state="disabled", command=start_renaming)
     rename_button.pack(pady=5)
+    controls = (pick_folder_button, rename_button, convert_checkbox, tag_checkbox, tag_entry)
 
     log_frame = Frame(main_frame)
     log_frame.pack(fill=BOTH, expand=True, pady=10)

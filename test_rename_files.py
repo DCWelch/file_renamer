@@ -1,0 +1,114 @@
+import datetime
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from PIL import Image
+import rename_files as app
+
+
+class RenameTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.folder = Path(self.temp.name)
+
+    def make_heic(self, name='photo.HEIC'):
+        path = self.folder / name
+        exif = Image.Exif()
+        exif[306] = '2024:06:20 17:00:00'
+        with Image.new('RGB', (12, 8), 'red') as image:
+            image.save(path, format='HEIF', exif=exif)
+        return path
+
+    def test_conversion_writes_jpeg_and_preserves_metadata(self):
+        source = self.make_heic()
+        os.utime(source, (1700000000, 1700000000))
+        original_bytes = source.read_bytes()
+        destination = self.folder / 'converted.jpg'
+        app.convert_heic_to_jpeg(source, destination)
+        self.assertFalse(source.exists())
+        archived = self.folder / 'original_heics' / source.name
+        self.assertEqual(archived.read_bytes(), original_bytes)
+        self.assertEqual(archived.stat().st_mtime, 1700000000)
+        with Image.open(destination) as image:
+            self.assertEqual(image.format, 'JPEG')
+            self.assertEqual(image.size, (12, 8))
+            self.assertEqual(image.getexif()[306], '2024:06:20 17:00:00')
+        self.assertEqual(destination.stat().st_mtime, 1700000000)
+
+    def test_conversion_never_overwrites(self):
+        source = self.make_heic()
+        destination = self.folder / 'existing.jpg'
+        destination.write_bytes(b'existing')
+        with self.assertRaises(FileExistsError):
+            app.convert_heic_to_jpeg(source, destination)
+        self.assertTrue(source.exists())
+        self.assertEqual(destination.read_bytes(), b'existing')
+
+    def test_failed_save_keeps_original_and_removes_partial_output(self):
+        source = self.make_heic()
+        destination = self.folder / 'failed.jpg'
+        with patch.object(Image.Image, 'save', side_effect=OSError('Disk full')):
+            with self.assertRaises(OSError):
+                app.convert_heic_to_jpeg(source, destination)
+        self.assertTrue(source.exists())
+        self.assertFalse(destination.exists())
+
+    def test_discovery_excludes_text_and_subfolders(self):
+        for name in ('photo.HEIC', 'photo.jpg', 'video.MOV', 'notes.TXT'):
+            (self.folder / name).touch()
+        (self.folder / 'nested').mkdir()
+        self.assertEqual(len(app.find_files(self.folder)), 3)
+
+    def test_archive_collision_preserves_both_originals(self):
+        source = self.make_heic()
+        original_bytes = source.read_bytes()
+        originals = self.folder / 'original_heics'
+        originals.mkdir()
+        (originals / source.name).write_bytes(b'older original')
+        app.convert_heic_to_jpeg(source, self.folder / 'converted.jpg')
+        self.assertEqual((originals / source.name).read_bytes(), b'older original')
+        self.assertEqual((originals / 'photo_2.HEIC').read_bytes(), original_bytes)
+
+    def test_failed_archive_keeps_original_and_removes_jpeg(self):
+        source = self.make_heic()
+        original_bytes = source.read_bytes()
+        destination = self.folder / 'converted.jpg'
+        with patch.object(app.os, 'rename', side_effect=PermissionError('Move denied')):
+            with self.assertRaises(PermissionError):
+                app.convert_heic_to_jpeg(source, destination)
+        self.assertEqual(source.read_bytes(), original_bytes)
+        self.assertFalse(destination.exists())
+
+    def test_tag_validation(self):
+        self.assertEqual(app.validate_tag(' Vacation '), 'Vacation')
+        for tag in (' ', '../outside', 'bad\\tag', 'bad:tag', 'bad\nname'):
+            with self.subTest(tag=tag), self.assertRaises(ValueError):
+                app.validate_tag(tag)
+
+    def run_rename(self, **options):
+        date = app.eastern.localize(datetime.datetime(2024, 6, 20, 17))
+        with patch.object(app, 'write_log'), patch.object(app, 'update_progress_bar'), \
+                patch.object(app, 'get_date_taken', return_value=(date, True)), \
+                patch.object(app, '__file__', str(self.folder / 'app.py')):
+            app.rename_files_by_date(str(self.folder), **options)
+
+    def test_tag_and_conversion_together(self):
+        self.make_heic()
+        self.run_rename(convert_heic=True, tag='Vacation')
+        self.assertTrue((self.folder / 'Vacation_ZZZ_2024_06_20_17_1.jpg').exists())
+        self.assertFalse((self.folder / 'photo.HEIC').exists())
+        self.assertTrue((self.folder / 'original_heics' / 'photo.HEIC').exists())
+        self.assertEqual(len(app.find_files(self.folder)), 1)
+
+    def test_default_keeps_heic_format_and_existing_prefix(self):
+        self.make_heic()
+        self.run_rename()
+        self.assertTrue((self.folder / 'ZZZ_2024_06_20_17_1.HEIC').exists())
+
+
+if __name__ == '__main__':
+    unittest.main()

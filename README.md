@@ -86,7 +86,11 @@ To create a standalone executable:
 ## Usage
 1. Launch the application (via rename_files.exe)
 2. Use the `Pick Folder` button to select a target directory
-3. Click `Start Renaming` to rename all files in the selected directory
+   - After selection, the button changes to `Change Folder`.
+   - The app displays photo, video, and other file counts. Only files directly in this folder are counted; subfolders and `.txt` files are excluded.
+3. Optionally select `Convert .heic photos to .jpg` to convert HEIC photos while renaming them. The count shows how many HEIC photos will be converted. Conversion writes a quality-95 JPEG and preserves EXIF and the color profile where available. The JPEG stays in the selected folder; after saving it, the original HEIC moves into an `original_heics` subfolder with its original filename. If that name already exists there, a suffix such as `_2` is added to preserve both originals. If the move fails, the HEIC stays in place and the new JPEG is removed so conversion can be retried. Archived originals are excluded from future folder counts and renaming runs. Other file types retain their formats.
+4. Optionally select `Add filename tag` to enable the text box and enter a tag, for example `Vacation`. Filenames then follow `<tag>_<year>_<month>_<day>_<hour>_<id>`, such as `Vacation_2024_06_20_17_004.jpg`. Files using a fallback timestamp retain the marker after the tag: `Vacation_ZZZ_2024_06_20_17_004.jpg`. Blank tags and characters invalid in Windows filenames are rejected.
+5. Click `Start Renaming` to process the selected directory. Both options are off by default. Existing destination files are never overwritten; failures are reported in the log.
 
 ## Directory Structure
 ```plaintext
