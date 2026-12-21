@@ -56,15 +56,15 @@ Visit [dcwelch.github.io/file_renamer](https://dcwelch.github.io/file_renamer) o
 3. Double-click **`build.bat`** in the repository folder. It creates an isolated `.venv-build` environment, installs the dependencies and PyInstaller, and builds the app. It also creates or updates a **File Renamer** shortcut on your Desktop. The window stays open so you can see success or error messages. No environment activation or administrator privileges are required.
 4. Double-click **`rename_files.exe`** in the main repository folder, or use the **File Renamer** Desktop shortcut.
 
-The executable is self-contained, including Python and the Tcl/Tk DLLs needed by the interface. You can copy or share just `rename_files.exe`; no `_internal` folder is needed. Logs are saved in a `logs` folder beside the executable as well as in the selected photo folder. The old `dist` folder from earlier builds is no longer used.
+The executable is self-contained, including Python and the Tcl/Tk DLLs needed by the interface. You can copy or share just `rename_files.exe`; no `_internal` folder is needed. Logs are saved in a `logs` folder beside the executable as well as in the selected photo folder. Old build output is kept under `build/legacy-dist` and is no longer used.
 
 To rebuild after changing or updating the source, close the running app and double-click `build.bat` again. This reuses the build environment and replaces `rename_files.exe` in the main repository folder and refreshes the Desktop shortcut.
 
 For a terminal or CI build, run:
 ```powershell
-python build.py
+python scripts/build.py
 ```
-To also create the Desktop shortcut from a terminal, use `python build.py --desktop-shortcut`. You can recreate the shortcut after moving the executable with `powershell -NoProfile -ExecutionPolicy Bypass -File create_shortcut.ps1 -ExecutablePath "C:\path\to\rename_files.exe"`.
+To also create the Desktop shortcut from a terminal, use `python scripts/build.py --desktop-shortcut`. You can recreate the shortcut after moving the executable with `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/create_shortcut.ps1 -ExecutablePath "C:\path\to\rename_files.exe"`.
 
 The script works from any working directory when invoked by its full path. GitHub Actions uses this same script to build its downloadable artifact.
 
@@ -73,8 +73,8 @@ The script works from any working directory when invoked by its full path. GitHu
 ### Run directly from source
 If you prefer to run the Python script without building:
 ```powershell
-python -m pip install -r requirements.txt
-python rename_files.py
+python -m pip install -r scripts/requirements.txt
+python src/rename_files.py
 ```
 
 ## Usage
@@ -88,19 +88,29 @@ python rename_files.py
 ## Directory Structure
 ```plaintext
 file_renamer/
-??? rename_files.py           # Main script
-??? build.bat                 # Double-click to build and create Desktop shortcut
-??? build.py                  # Shared local and CI build script
-??? create_shortcut.ps1       # Creates or updates the Desktop shortcut
-??? rename_files.exe          # Standalone executable (generated, not committed)
-??? requirements.txt         # Dependencies
-??? file_renamer_icon.ico     # App icon
-??? README.md
-??? LICENSE
-??? .github/                 # GitHub Actions workflow
-??? .venv-build/             # Isolated build environment (generated)
-??? logs/                    # Logs (created at runtime)
-??? build/                   # Intermediate build files (generated)
+|-- rename_files.exe          # Double-click to launch (generated)
+|-- build.bat                 # Double-click to build and update Desktop shortcut
+|-- README.md
+|-- LICENSE
+|-- src/
+|   `-- rename_files.py       # Application source
+|-- assets/
+|   `-- file_renamer_icon.ico
+|-- scripts/
+|   |-- build.py              # Shared local and CI builder
+|   |-- create_shortcut.ps1
+|   `-- requirements.txt
+|-- tests/
+|   `-- test_rename_files.py
+|-- .github/                 # GitHub Actions workflow
+|-- .venv-build/             # Isolated build environment (generated)
+|-- logs/                    # Runtime logs
+`-- build/                   # Build intermediates and legacy output
+```
+
+Run the tests from the repository folder with:
+```powershell
+python -m unittest discover -s tests -v
 ```
 
 ## Contributing and Feedback

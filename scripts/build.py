@@ -1,4 +1,4 @@
-"""Build the Windows app in an isolated environment: python build.py."""
+"""Build the Windows app in an isolated environment: python scripts/build.py."""
 
 import argparse
 import json
@@ -18,7 +18,7 @@ def main():
     if sys.version_info < (3, 12):
         raise RuntimeError('Python 3.12 or later is required to build the app.')
 
-    project = Path(__file__).resolve().parent
+    project = Path(__file__).resolve().parent.parent
     environment = project / '.venv-build'
     python = environment / 'Scripts' / 'python.exe'
     build_env = os.environ.copy()
@@ -46,7 +46,7 @@ def main():
     build_env['PATH'] = os.pathsep.join(search_directories + [build_env.get('PATH', '')])
 
     print('Installing build dependencies...', flush=True)
-    run(python, '-m', 'pip', 'install', '-r', project / 'requirements.txt', 'pyinstaller')
+    run(python, '-m', 'pip', 'install', '-r', project / 'scripts' / 'requirements.txt', 'pyinstaller')
     # Fail early with a useful error if this Python installation lacks Tk support.
     run(python, '-c', 'import tkinter; import PIL; import pillow_heif; import piexif; import pytz')
 
@@ -71,16 +71,16 @@ def main():
         python, '-m', 'PyInstaller',
         '--clean', '--noconfirm', '--onefile', '--noconsole',
         '--name', 'rename_files',
-        '--icon', project / 'file_renamer_icon.ico',
-        '--add-data', f'{project / "file_renamer_icon.ico"}{os.pathsep}.',
+        '--icon', project / 'assets' / 'file_renamer_icon.ico',
+        '--add-data', f'{project / "assets" / "file_renamer_icon.ico"}{os.pathsep}.',
         '--hidden-import', 'pytz.zoneinfo',
         '--collect-all', 'pillow_heif',
         '--collect-all', 'piexif',
         *tk_arguments,
         '--distpath', project,
         '--workpath', project / 'build',
-        '--specpath', project,
-        project / 'rename_files.py',
+        '--specpath', project / 'build',
+        project / 'src' / 'rename_files.py',
     )
     executable = project / 'rename_files.exe'
     if not executable.is_file():
@@ -90,7 +90,7 @@ def main():
     print('For video capture dates, ffprobe (from FFmpeg) must be installed and on PATH.')
     if args.desktop_shortcut:
         run('powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass',
-            '-File', project / 'create_shortcut.ps1', '-ExecutablePath', executable)
+            '-File', project / 'scripts' / 'create_shortcut.ps1', '-ExecutablePath', executable)
 
 
 if __name__ == '__main__':

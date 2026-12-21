@@ -2,10 +2,12 @@ import datetime
 import os
 from pathlib import Path
 import tempfile
+import sys
 import unittest
 from unittest.mock import patch
 
 from PIL import Image
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import rename_files as app
 
 
@@ -93,7 +95,7 @@ class RenameTests(unittest.TestCase):
         date = app.eastern.localize(datetime.datetime(2024, 6, 20, 17, 4, 9))
         with patch.object(app, 'write_log'), patch.object(app, 'update_progress_bar'), \
                 patch.object(app, 'get_date_taken', return_value=(date, True)), \
-                patch.object(app, '__file__', str(self.folder / 'app.py')):
+                patch.object(app, '__file__', str(self.folder / 'src' / 'app.py')):
             app.rename_files_by_date(str(self.folder), **options)
 
     def test_tag_and_conversion_together(self):
