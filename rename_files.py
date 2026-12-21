@@ -1,6 +1,6 @@
 import os
 import datetime
-from tkinter import Tk, Label, Button, filedialog, messagebox, Text, Scrollbar, END, RIGHT, Y, BOTH, LEFT, BOTTOM, Frame, BooleanVar, StringVar, Checkbutton, Entry
+from tkinter import Tk, Label, Button, filedialog, messagebox, Text, Scrollbar, END, RIGHT, Y, BOTH, LEFT, Frame, BooleanVar, StringVar, Checkbutton, Entry
 from PIL import Image, ImageOps
 from PIL.ExifTags import TAGS
 import mimetypes
@@ -425,9 +425,9 @@ def create_gui():
     controls_frame = Frame(controls_area)
     controls_frame.pack()
     button_frame = Frame(controls_frame)
-    button_frame.grid(row=0, column=0, padx=10, sticky='n')
+    button_frame.grid(row=0, column=1, padx=10, sticky='n')
     options_frame = Frame(controls_frame)
-    options_frame.grid(row=0, column=1, padx=10, sticky='n')
+    options_frame.grid(row=0, column=2, padx=10, sticky='n')
 
     pick_folder_button = Button(button_frame, text="Pick Folder", command=pick_folder)
     pick_folder_button.pack(pady=5)
@@ -452,9 +452,12 @@ def create_gui():
     controls = (pick_folder_button, rename_button, convert_checkbox, tag_checkbox, tag_entry)
 
     def arrange_controls(event):
-        required_width = button_frame.winfo_reqwidth() + options_frame.winfo_reqwidth() + 40
+        options_width = options_frame.winfo_reqwidth() + 20
+        required_width = button_frame.winfo_reqwidth() + 20 + 2 * options_width
         wide = event.width >= required_width
-        options_frame.grid_configure(row=0 if wide else 1, column=1 if wide else 0)
+        # Balance the options with equal space on the left so the buttons stay centered.
+        controls_frame.columnconfigure(0, minsize=options_width if wide else 0)
+        options_frame.grid_configure(row=0 if wide else 1, column=2 if wide else 1)
         format_label.config(wraplength=max(1, event.width))
         count_label.config(wraplength=max(1, event.width))
 
@@ -469,9 +472,6 @@ def create_gui():
     scrollbar = Scrollbar(log_frame, command=log_widget.yview)
     scrollbar.pack(side=RIGHT, fill=Y)
     log_widget.config(yscrollcommand=scrollbar.set)
-
-    quit_button = Button(root, text="Quit", command=root.quit)
-    quit_button.pack(side=BOTTOM, pady=10)
 
     root.mainloop()
 
