@@ -87,9 +87,9 @@ python src/rename_files.py
 
 ### Keep only still images from Live Photos
 
-When `Keep only still image from iPhone Live Photos` is checked, the app matches `.heic` and `.mov` files with the same filename before the extension, ignoring letter case (for example, `IMG_1234.HEIC` and `IMG_1234.MOV`). Matching uses filenames, not Live Photo metadata, and only looks in the selected folder. Standalone MOV files remain in the normal renaming workflow; JPG/MOV pairs are not matched by this setting.
+When `Keep only still image from iPhone Live Photos` is checked, the app matches `.heic`, `.jpg`, or `.jpeg` still images with `.mov` files with the same filename before the extension, ignoring letter case (for example, `IMG_1234.HEIC` and `IMG_1234.MOV`). Matching uses filenames, not Live Photo metadata, and only looks in the selected folder. Standalone MOV files remain in the normal renaming workflow. All three still-image formats use this same setting.
 
-Matched MOV files move into `original_live_photo_movs` with their original filenames before the HEICs are renamed. Existing archived files are preserved by adding a numeric suffix when needed. These MOVs are excluded from renaming, ID numbering, and the displayed count of files to rename; the preview separately shows how many will be archived. If archiving fails, both files in that pair are left unchanged and the error is logged.
+Matched MOV files move into `original_live_photo_movs` with their original filenames before the still images are renamed or HEICs are converted. Existing archived files are preserved by adding a numeric suffix when needed. These MOVs are excluded from renaming, ID numbering, and the displayed count of files to rename; the preview separately shows how many will be archived. If archiving fails, both files in that pair are left unchanged and the error is logged.
 
 This works with `Convert .heic to .jpg`: the JPG stays in the main folder, the HEIC is preserved in `original_heics`, and the MOV is preserved in `original_live_photo_movs`. If JPEG conversion fails, the HEIC stays in place and its MOV remains safely archived. No original MOV is deleted.
 
@@ -101,7 +101,7 @@ All settings are off by default. In wide windows, conversion, Live Photo, and du
 
 Duplicates move into `duplicates` under their original filenames before renaming and HEIC conversion. Archive filename collisions get numeric suffixes; nothing is overwritten. The log identifies the retained and archived copies, reports scan progress, and gives the final duplicate count. Archive failures leave that photo in the normal rename workflow. The initial folder count is before duplicate removal; scanning begins only after clicking Start Renaming.
 
-The retained copy is chosen deterministically by filename, preferring HEICs that had matching Live Photo MOVs. Live Photo MOV archiving runs first when enabled, so its behavior is preserved alongside duplicate removal.
+The retained copy is chosen deterministically by filename, preferring still images that had matching Live Photo MOVs. Live Photo MOV archiving runs first when enabled, so its behavior is preserved alongside duplicate removal.
 
 To avoid falsely equating different content, photos with different embedded color profiles are kept separately, and multi-frame images, high-bit-depth images, unsupported color modes, and unreadable photos are skipped by the duplicate check. Orientation is applied; other EXIF fields do not affect matching. Resized or recompressed photos generally remain because their pixels differ. This is exact matching, not visual similarity detection.
 

@@ -122,9 +122,44 @@ class RenameTests(unittest.TestCase):
         self.run_rename(include_minutes_seconds=True)
         self.assertTrue((self.folder / 'ZZZ_2024_06_20_17_04_09_1.HEIC').exists())
 
-    def test_live_pair_matching_requires_same_heic_stem(self):
-        files = ['IMG_1.HeIc', 'img_1.mOv', 'IMG_10.MOV', 'other.jpg', 'other.mov']
-        self.assertEqual(app.find_live_photo_pairs(files), {'img_1.mOv': 'IMG_1.HeIc'})
+    def test_live_pair_matching_requires_supported_still_and_same_stem(self):
+        files = ['IMG_1.HeIc', 'img_1.mOv', 'IMG_10.MOV', 'other.JpG', 'other.mov',
+                 'third.JpEg', 'THIRD.MOV', 'fourth.png', 'fourth.mov']
+        self.assertEqual(app.find_live_photo_pairs(files), {
+            'img_1.mOv': 'IMG_1.HeIc', 'other.mov': 'other.JpG', 'THIRD.MOV': 'third.JpEg',
+        })
+
+    def test_jpg_and_jpeg_live_pairs_archive_mov_and_preserve_stills(self):
+        originals = {}
+        for stem, extension in [('first', '.JPG'), ('second', '.JPEG')]:
+            photo = self.folder / (stem + extension)
+            with Image.new('RGB', (12, 8), 'blue') as image:
+                image.save(photo)
+            originals[extension] = photo.read_bytes()
+            (self.folder / (stem.upper() + '.mov')).write_bytes(b'live motion')
+        (self.folder / 'standalone.MOV').write_bytes(b'real video')
+        self.run_rename(keep_live_photo_stills=True, convert_heic=True)
+        for extension, original in originals.items():
+            remaining = list(self.folder.glob('*' + extension))
+            self.assertEqual(len(remaining), 1)
+            self.assertEqual(remaining[0].read_bytes(), original)
+        archive = self.folder / 'original_live_photo_movs'
+        self.assertEqual((archive / 'FIRST.mov').read_bytes(), b'live motion')
+        self.assertEqual((archive / 'SECOND.mov').read_bytes(), b'live motion')
+        remaining_videos = list(self.folder.glob('*.MOV'))
+        self.assertEqual(len(remaining_videos), 1)
+        self.assertEqual(remaining_videos[0].read_bytes(), b'real video')
+        self.assertFalse((self.folder / 'original_heics').exists())
+
+    def test_jpeg_live_pair_archive_failure_leaves_both_names_unchanged(self):
+        photo = self.folder / 'photo.jpeg'
+        with Image.new('RGB', (12, 8), 'blue') as image:
+            image.save(photo)
+        (self.folder / 'photo.mov').write_bytes(b'live motion')
+        with patch.object(app, 'archive_original', side_effect=PermissionError('Move denied')):
+            self.run_rename(keep_live_photo_stills=True)
+        self.assertTrue(photo.exists())
+        self.assertEqual((self.folder / 'photo.mov').read_bytes(), b'live motion')
 
     def test_live_pair_option_off_keeps_both_in_rename_workflow(self):
         self.make_heic()

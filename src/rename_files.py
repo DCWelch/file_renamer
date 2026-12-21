@@ -46,16 +46,16 @@ def validate_tag(tag):
 
 
 def find_live_photo_pairs(files):
-    """Match MOVs to HEICs by exact filename stem, ignoring letter case."""
-    heics = {
+    """Match MOVs to HEIC/JPG/JPEG stills by filename stem, ignoring case."""
+    stills = {
         os.path.splitext(os.path.basename(path))[0].casefold(): path
-        for path in files if os.path.splitext(path)[1].lower() == '.heic'
+        for path in files if os.path.splitext(path)[1].lower() in ('.heic', '.jpg', '.jpeg')
     }
     return {
-        path: heics[os.path.splitext(os.path.basename(path))[0].casefold()]
+        path: stills[os.path.splitext(os.path.basename(path))[0].casefold()]
         for path in files
         if os.path.splitext(path)[1].lower() == '.mov'
-        and os.path.splitext(os.path.basename(path))[0].casefold() in heics
+        and os.path.splitext(os.path.basename(path))[0].casefold() in stills
     }
 
 
@@ -259,14 +259,14 @@ def rename_files_by_date(folder_path, convert_heic=False, tag=None, include_minu
     if keep_live_photo_stills:
         pairs = find_live_photo_pairs(files)
         excluded = set(pairs)
-        for mov_path, heic_path in pairs.items():
+        for mov_path, still_path in pairs.items():
             try:
                 archived_path = archive_original(mov_path, 'original_live_photo_movs')
                 archived_mov_count += 1
                 write_log(f'Live Photo MOV preserved:  {mov_path}  -->  {archived_path}')
             except OSError as error:
                 # Keep both original names intact so the pair can be retried.
-                excluded.add(heic_path)
+                excluded.add(still_path)
                 skipped_pair_count += 1
                 write_log(f'[ERROR] Could not archive {mov_path}; skipped both files in this pair: {error}')
         files = [path for path in files if path not in excluded]
