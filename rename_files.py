@@ -210,7 +210,7 @@ def rename_files_by_date(folder_path, convert_heic=False, tag=None, include_minu
     if tag is not None:
         tag = validate_tag(tag)
 
-    script_directory = os.path.dirname(os.path.abspath(__file__))
+    script_directory = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, 'frozen', False) else __file__))
     logs_directory = os.path.join(script_directory, "logs")
 
     os.makedirs(logs_directory, exist_ok=True)

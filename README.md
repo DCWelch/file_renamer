@@ -53,17 +53,19 @@ Visit [dcwelch.github.io/file_renamer](https://dcwelch.github.io/file_renamer) o
    git clone https://github.com/DCWelch/file_renamer.git
    cd file_renamer
    ```
-3. Double-click **`build.bat`** in the repository folder. It creates an isolated `.venv-build` environment, installs the dependencies and PyInstaller, and builds the app. The window stays open so you can see success or error messages. No environment activation or administrator privileges are required.
-4. Open **`dist\rename_files\rename_files.exe`** to launch the app. From then on, just double-click that executable, or create a desktop shortcut to it.
+3. Double-click **`build.bat`** in the repository folder. It creates an isolated `.venv-build` environment, installs the dependencies and PyInstaller, and builds the app. It also creates or updates a **File Renamer** shortcut on your Desktop. The window stays open so you can see success or error messages. No environment activation or administrator privileges are required.
+4. Double-click **`rename_files.exe`** in the main repository folder, or use the **File Renamer** Desktop shortcut.
 
-Keep the entire `dist\rename_files` folder together, including `_internal`. To move or share the app, copy or ZIP that entire folder, not just the `.exe`. The app uses PyInstaller's [one-folder bundle](https://pyinstaller.org/en/stable/usage.html).
+The executable is self-contained, including Python and the Tcl/Tk DLLs needed by the interface. You can copy or share just `rename_files.exe`; no `_internal` folder is needed. Logs are saved in a `logs` folder beside the executable as well as in the selected photo folder. The old `dist` folder from earlier builds is no longer used.
 
-To rebuild after changing or updating the source, close the running app and double-click `build.bat` again. This reuses the build environment and replaces the previous build in `dist\rename_files`.
+To rebuild after changing or updating the source, close the running app and double-click `build.bat` again. This reuses the build environment and replaces `rename_files.exe` in the main repository folder and refreshes the Desktop shortcut.
 
 For a terminal or CI build, run:
 ```powershell
 python build.py
 ```
+To also create the Desktop shortcut from a terminal, use `python build.py --desktop-shortcut`. You can recreate the shortcut after moving the executable with `powershell -NoProfile -ExecutionPolicy Bypass -File create_shortcut.ps1 -ExecutablePath "C:\path\to\rename_files.exe"`.
+
 The script works from any working directory when invoked by its full path. GitHub Actions uses this same script to build its downloadable artifact.
 
 **Video timestamps:** FFmpeg's `ffprobe` is not bundled. Install it and add it to PATH if you want capture dates read from video metadata. Without it, videos use their file modification timestamps and receive the `ZZZ_` fallback marker. Photo processing does not require FFmpeg.
@@ -86,23 +88,19 @@ python rename_files.py
 ## Directory Structure
 ```plaintext
 file_renamer/
-├── rename_files.py           # Main script
-├── requirements.txt          # Dependencies
-├── file_renamer_icon.ico     # App icon
-├── .gitignore                # Specifies intentionally untracked files to ignore
-├── LICENSE                   # License
-├── README.md                 # Documentation
-├── .github/                  # Outlines GitHub Actions workflow for the build
-│   └──
-├── dist/                     # Contains built executable (after running PyInstaller)
-│   └── rename_files/
-│       ├── rename_files.exe  # Executable file to launch the file_renamer GUI
-│       └── _internal/        # Contains necessary dependencies for the executable
-│           ├── logs/         # Stores log files (created at runtime)
-│           │   └──
-│           └──
-└── build/                    # Contains build artifacts (after running PyInstaller)
-    └── 
+??? rename_files.py           # Main script
+??? build.bat                 # Double-click to build and create Desktop shortcut
+??? build.py                  # Shared local and CI build script
+??? create_shortcut.ps1       # Creates or updates the Desktop shortcut
+??? rename_files.exe          # Standalone executable (generated, not committed)
+??? requirements.txt         # Dependencies
+??? file_renamer_icon.ico     # App icon
+??? README.md
+??? LICENSE
+??? .github/                 # GitHub Actions workflow
+??? .venv-build/             # Isolated build environment (generated)
+??? logs/                    # Logs (created at runtime)
+??? build/                   # Intermediate build files (generated)
 ```
 
 ## Contributing and Feedback
