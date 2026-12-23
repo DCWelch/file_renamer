@@ -143,7 +143,7 @@ class RenameTests(unittest.TestCase):
             remaining = list(self.folder.glob('*' + extension))
             self.assertEqual(len(remaining), 1)
             self.assertEqual(remaining[0].read_bytes(), original)
-        archive = self.folder / 'original_live_photo_movs'
+        archive = self.folder / 'live_photo_movs'
         self.assertEqual((archive / 'FIRST.mov').read_bytes(), b'live motion')
         self.assertEqual((archive / 'SECOND.mov').read_bytes(), b'live motion')
         remaining_videos = list(self.folder.glob('*.MOV'))
@@ -167,14 +167,14 @@ class RenameTests(unittest.TestCase):
         self.run_rename()
         self.assertEqual(len(app.find_files(self.folder)), 2)
         self.assertTrue((self.folder / 'ZZZ_2024_06_20_17_2.MOV').exists())
-        self.assertFalse((self.folder / 'original_live_photo_movs').exists())
+        self.assertFalse((self.folder / 'live_photo_movs').exists())
 
     def test_live_pair_archives_motion_but_keeps_unmatched_video(self):
         self.make_heic()
         (self.folder / 'PHOTO.mov').write_bytes(b'live motion')
         (self.folder / 'video.MOV').write_bytes(b'real video')
         self.run_rename(keep_live_photo_stills=True)
-        self.assertEqual((self.folder / 'original_live_photo_movs' / 'PHOTO.mov').read_bytes(), b'live motion')
+        self.assertEqual((self.folder / 'live_photo_movs' / 'PHOTO.mov').read_bytes(), b'live motion')
         self.assertTrue((self.folder / 'ZZZ_2024_06_20_17_1.HEIC').exists())
         self.assertEqual((self.folder / 'ZZZ_2024_06_20_17_2.MOV').read_bytes(), b'real video')
         self.assertEqual(len(app.find_files(self.folder)), 2)
@@ -187,13 +187,13 @@ class RenameTests(unittest.TestCase):
                         tag='Trip', include_minutes_seconds=True)
         self.assertTrue((self.folder / 'Trip_ZZZ_2024_06_20_17_04_09_1.jpg').exists())
         self.assertEqual((self.folder / 'original_heics' / 'photo.HEIC').read_bytes(), original)
-        self.assertEqual((self.folder / 'original_live_photo_movs' / 'photo.MOV').read_bytes(), b'live motion')
+        self.assertEqual((self.folder / 'live_photo_movs' / 'photo.MOV').read_bytes(), b'live motion')
         self.assertEqual(len(app.find_files(self.folder)), 1)
 
     def test_live_mov_archive_collision_preserves_existing_file(self):
         self.make_heic()
         (self.folder / 'photo.MOV').write_bytes(b'new motion')
-        archive = self.folder / 'original_live_photo_movs'
+        archive = self.folder / 'live_photo_movs'
         archive.mkdir()
         (archive / 'photo.MOV').write_bytes(b'old motion')
         self.run_rename(keep_live_photo_stills=True)
@@ -217,7 +217,7 @@ class RenameTests(unittest.TestCase):
         with patch.object(Image.Image, 'save', side_effect=OSError('Disk full')):
             self.run_rename(keep_live_photo_stills=True, convert_heic=True)
         self.assertEqual(source.read_bytes(), original)
-        self.assertEqual((self.folder / 'original_live_photo_movs' / 'photo.MOV').read_bytes(), b'live motion')
+        self.assertEqual((self.folder / 'live_photo_movs' / 'photo.MOV').read_bytes(), b'live motion')
         self.assertEqual(len(list(self.folder.glob('*.jpg'))), 0)
 
 

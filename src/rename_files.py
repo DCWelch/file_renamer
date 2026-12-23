@@ -261,7 +261,7 @@ def rename_files_by_date(folder_path, convert_heic=False, tag=None, include_minu
         excluded = set(pairs)
         for mov_path, still_path in pairs.items():
             try:
-                archived_path = archive_original(mov_path, 'original_live_photo_movs')
+                archived_path = archive_original(mov_path, 'live_photo_movs')
                 archived_mov_count += 1
                 write_log(f'Live Photo MOV preserved:  {mov_path}  -->  {archived_path}')
             except OSError as error:
@@ -393,7 +393,7 @@ def create_gui():
         pair_count = len(find_live_photo_pairs(files)) if live_photo_stills_var.get() else 0
         text = f"Found {photos} photos, {videos} videos, {other} other files — {len(files) - pair_count} files to rename."
         if live_photo_stills_var.get():
-            text += f'\n{pair_count} paired Live Photo MOVs will be moved to original_live_photo_movs.'
+            text += f'\n{pair_count} paired Live Photo MOVs will be moved to live_photo_movs.'
         if convert_heic_var.get():
             text += f"\n{heic} HEIC photos will be converted to JPG."
         if duplicates_var.get():

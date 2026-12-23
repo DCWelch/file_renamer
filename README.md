@@ -89,9 +89,9 @@ python src/rename_files.py
 
 When `Keep only still image from iPhone Live Photos` is checked, the app matches `.heic`, `.jpg`, or `.jpeg` still images with `.mov` files with the same filename before the extension, ignoring letter case (for example, `IMG_1234.HEIC` and `IMG_1234.MOV`). Matching uses filenames, not Live Photo metadata, and only looks in the selected folder. Standalone MOV files remain in the normal renaming workflow. All three still-image formats use this same setting.
 
-Matched MOV files move into `original_live_photo_movs` with their original filenames before the still images are renamed or HEICs are converted. Existing archived files are preserved by adding a numeric suffix when needed. These MOVs are excluded from renaming, ID numbering, and the displayed count of files to rename; the preview separately shows how many will be archived. If archiving fails, both files in that pair are left unchanged and the error is logged.
+Matched MOV files move into `live_photo_movs` with their original filenames before the still images are renamed or HEICs are converted. Existing archived files are preserved by adding a numeric suffix when needed. These MOVs are excluded from renaming, ID numbering, and the displayed count of files to rename; the preview separately shows how many will be archived. If archiving fails, both files in that pair are left unchanged and the error is logged.
 
-This works with `Convert .heic to .jpg`: the JPG stays in the main folder, the HEIC is preserved in `original_heics`, and the MOV is preserved in `original_live_photo_movs`. If JPEG conversion fails, the HEIC stays in place and its MOV remains safely archived. No original MOV is deleted.
+This works with `Convert .heic to .jpg`: the JPG stays in the main folder, the HEIC is preserved in `original_heics`, and the MOV is preserved in `live_photo_movs`. If JPEG conversion fails, the HEIC stays in place and its MOV remains safely archived. No original MOV is deleted.
 
 All settings are off by default. In wide windows, conversion, Live Photo, and duplicate settings sit to the left of the centered buttons, with tag and time settings to the right. In narrow windows, the options stack below the buttons.
 

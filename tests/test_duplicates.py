@@ -117,7 +117,7 @@ class DuplicateWorkflowTests(unittest.TestCase):
                         convert_heic=True, tag='Trip', include_minutes_seconds=True)
         self.assertTrue((self.folder / 'duplicates' / 'a.HEIC').exists())
         self.assertTrue((self.folder / 'original_heics' / 'z.HEIC').exists())
-        self.assertTrue((self.folder / 'original_live_photo_movs' / 'z.MOV').exists())
+        self.assertTrue((self.folder / 'live_photo_movs' / 'z.MOV').exists())
         self.assertEqual(len(list(self.folder.glob('*.jpg'))), 1)
         self.assertEqual(len(list(self.folder.glob('*.MOV'))), 1)
 
